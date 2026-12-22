@@ -75,7 +75,7 @@ impl HotkeyManager {
         let was_already_inserted = !self
             .hotkeys
             .write()?
-            .entry(hotkey.trigger_key)
+            .entry(trigger_bucket(hotkey.trigger_key))
             .or_default()
             .insert(hotkey);
 
@@ -138,7 +138,7 @@ impl HotkeyManager {
 
         let paused_state = HotkeysPauseHandler::current();
 
-        if let Some(hotkeys) = HOTKEYS.read().unwrap().get(&key) {
+        if let Some(hotkeys) = HOTKEYS.read().unwrap().get(&trigger_bucket(key)) {
             for hotkey in hotkeys {
                 // Skip if timing doesn't match
                 if hotkey.trigger_timing != event_type {
@@ -189,6 +189,31 @@ impl HotkeyManager {
     /// Signals the `HotkeyManager` to pause processing of hotkeys.
     pub fn pause_handler(&self) -> HotkeysPauseHandler {
         HotkeysPauseHandler::current()
+    }
+
+    pub(crate) fn has_win_keyup_hotkey(&self) -> bool {
+        let paused = HotkeysPauseHandler::current().is_paused();
+        HOTKEYS
+            .read()
+            .unwrap()
+            .get(&VKey::LWin)
+            .is_some_and(|hotkeys| {
+                hotkeys.iter().any(|h| {
+                    h.trigger_timing == TriggerTiming::OnKeyUp
+                        && h.trigger_key.is_windows_key()
+                        && (!paused || h.bypass_pause)
+                })
+            })
+    }
+}
+
+fn trigger_bucket(key: VKey) -> VKey {
+    match key {
+        VKey::LWin | VKey::RWin => VKey::LWin,
+        VKey::LShift | VKey::RShift | VKey::Shift => VKey::Shift,
+        VKey::LControl | VKey::RControl | VKey::Control => VKey::Control,
+        VKey::LMenu | VKey::RMenu | VKey::Menu => VKey::Menu,
+        other => other,
     }
 }
 
