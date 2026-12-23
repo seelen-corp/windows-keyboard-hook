@@ -89,8 +89,8 @@ impl Hotkey {
     /// This should only be called if the most recent keypress is the
     /// trigger key for the hotkey.
     pub fn is_trigger_state(&self, changed: &VKey, state: &KeyboardState) -> bool {
-        // last changed key must be the trigger key
-        if self.trigger_key != *changed {
+        // last changed key must match the trigger key (handles LWin/RWin and generic modifiers)
+        if !self.trigger_key.matches(changed) {
             return false;
         }
 

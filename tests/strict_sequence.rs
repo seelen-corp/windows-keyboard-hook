@@ -820,3 +820,47 @@ fn test_strict_sequence_long_hold_on_key_up() {
         "Should trigger even after very long hold (many repeated keydown events)"
     );
 }
+
+#[test]
+fn test_strict_sequence_orphan_keyup_cancels_solo_win() {
+    // PowerToys Run on Win+Space swallows Space keydown and injects 0xFF keyup.
+    let hotkey = Hotkey::new(VKey::LWin, [], || {})
+        .strict_sequence()
+        .trigger_timing(TriggerTiming::OnKeyUp)
+        .build();
+
+    let mut state = KeyboardState::new();
+    state.keydown(VKey::LWin);
+    state.keyup(VKey::None);
+    state.keyup(VKey::Space);
+    state.keyup(VKey::LWin);
+    assert!(!hotkey.is_trigger_state(&VKey::LWin, &state));
+
+    // Also when Win is released before Space, and next clean Win tap still triggers.
+    state.keydown(VKey::LWin);
+    state.keyup(VKey::None);
+    state.keyup(VKey::LWin);
+    assert!(!hotkey.is_trigger_state(&VKey::LWin, &state));
+    state.keyup(VKey::Space);
+
+    state.keydown(VKey::LWin);
+    state.keyup(VKey::LWin);
+    assert!(hotkey.is_trigger_state(&VKey::LWin, &state));
+
+    // Duplicate orphan LWin keyup must not re-trigger on stale sequence.
+    state.keyup(VKey::LWin);
+    assert!(!hotkey.is_trigger_state(&VKey::LWin, &state));
+}
+
+#[test]
+fn test_strict_sequence_rwin_matches_lwin_hotkey() {
+    let hotkey = Hotkey::new(VKey::LWin, [], || {})
+        .strict_sequence()
+        .trigger_timing(TriggerTiming::OnKeyUp)
+        .build();
+
+    let mut state = KeyboardState::new();
+    state.keydown(VKey::RWin);
+    state.keyup(VKey::RWin);
+    assert!(hotkey.is_trigger_state(&VKey::RWin, &state));
+}

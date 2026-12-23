@@ -53,8 +53,22 @@ impl KeyboardState {
     /// Marks a key as released.
     pub fn keyup<K: Into<VKey>>(&mut self, key: K) {
         let key = key.into();
+        let len_before = self.pressing.len();
         self.pressing.retain(|k| k != key);
-        // Note: sequence is NOT cleared here when pressing becomes empty
+        let was_pressed = self.pressing.len() != len_before;
+
+        if !was_pressed {
+            if self.pressing.is_empty() {
+                // Prevent a duplicate/orphan key-up from re-matching a stale sequence.
+                self.sequence.clear();
+            } else if self.sequence.last() != Some(&key) {
+                // An orphan key-up while another key is held (e.g. an earlier hook swallowed
+                // its keydown or injected a keyup-only mask like PowerToys' 0xFF) invalidates
+                // strict-sequence OnKeyUp hotkeys such as bare Win.
+                self.sequence.push(key);
+            }
+        }
+        // Note: sequence is NOT cleared here on normal release when pressing becomes empty
         // It will be cleared on the next keydown() call (when starting a fresh sequence)
     }
 
@@ -104,11 +118,8 @@ impl KeyboardState {
     /// Checks the state of each pressed key against
     /// the OS and removes them if they are not pressed.
     pub fn sync(&mut self) {
-        for vk_code in 0..256 {
-            if !Self::async_is_key_down(vk_code) {
-                self.keyup(vk_code);
-            }
-        }
+        self.pressing
+            .retain(|key| Self::async_is_key_down(key.to_vk_code()));
     }
 
     /// Returns whether a key is currently pressed according to the OS.
